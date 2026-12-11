@@ -569,29 +569,24 @@ function renderGame() {
     $('lockText').textContent = (room.drawerNames || []).join(' & ') + ' is drawing — watch!';
   }
 
-  // word banner: drawer sees the word, everyone else gets the hangman mask while guessing
+  // word strip: the drawer sees the English word, everyone else the hangman mask
   const showWord = drawer && (room.phase === 'draw' || room.phase === 'guess') && room.word;
   const showMask = !drawer && room.phase === 'guess' && room.mask;
-  $('wordBanner').hidden = watching || (!showWord && !showMask);
-  $('wordKicker').textContent = showWord ? 'DRAW THIS' : 'GUESS THE WORD';
-  if (!watching && showWord) {
-    const german = germanOn ? (WORDS_DE[room.word] || '') : '';
+  const stripOn = !watching && (showWord || showMask);
+  $('wordStrip').hidden = !stripOn;
+  $('screen-game').classList.toggle('word-on', stripOn);
+  const translated = germanOn || !!room.germanHelp;
+  if (stripOn && showWord) {
+    $('wordKicker').textContent = 'YOUR WORD';
     $('wordText').textContent = room.word;
-    $('wordBlanks').textContent = german ? 'auf Deutsch: ' + german : '';
-    $('wordBanner').classList.toggle('with-de', !!german);
-  } else if (!watching && showMask) {
+    $('translateBtn').hidden = !WORDS_DE[room.word] || translated;
+    $('wordDe').textContent = translated ? 'DE: ' + (WORDS_DE[room.word] || '—') + '  ·  half points' : '';
+  } else if (stripOn) {
+    $('wordKicker').textContent = 'GUESS THE WORD';
     $('wordText').textContent = room.mask;
-    $('wordBlanks').textContent = 'guess the word in the chat';
-  } else {
-    $('wordText').textContent = '';
-    $('wordBlanks').textContent = '';
+    $('translateBtn').hidden = true;
+    $('wordDe').textContent = '';
   }
-
-  // German help button (drawer only)
-  const canGerman = drawer && (room.phase === 'draw' || room.phase === 'guess') && !!WORDS_DE[room.word];
-  $('germanBtn').hidden = !canGerman;
-  $('germanBtn').classList.toggle('active', germanOn || !!room.germanHelp);
-  $('germanBtn').textContent = (germanOn || room.germanHelp) ? 'DEUTSCH AN (½ PUNKTE)' : 'DEUTSCH';
 
   // scores strip
   renderChaosBar();
@@ -1073,7 +1068,7 @@ function bind() {
   });
   selectTool('marker');
 
-  $('germanBtn').addEventListener('click', () => {
+  $('translateBtn').addEventListener('click', () => {
     if (!isDrawer() || germanOn) return;
     if (!WORDS_DE[room.word]) return;
     germanOn = true;

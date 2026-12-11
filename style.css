@@ -869,16 +869,16 @@ body.snow-mode #screen-lobby .topbar { background: rgba(24, 17, 48, 0.55); }
   .gb-timer { font-size: 13px; min-width: 56px; padding: 4px 7px; }
   .chaosbar { padding: 4px 6px; }
   .chip { font-size: 6px; }
-  .tools { flex-wrap: wrap; overflow: visible; justify-content: center; }
+  .tools { flex-wrap: wrap; overflow: visible; justify-content: center; padding: 4px; gap: 4px; }
   .tool-list { justify-content: space-between; width: 100%; }
-  .tool-btn { width: 44px; height: 40px; }
-  .tool-btn svg { width: 24px; height: 24px; }
-  .palette { width: 100%; grid-template-columns: repeat(10, 1fr); flex: 1 1 100%; }
-  .stage { padding-top: 30px; }
+  .tool-btn { width: 40px; height: 34px; }
+  .tool-btn svg { width: 21px; height: 21px; }
+  .palette { width: 100%; max-width: 264px; margin: 0 auto; grid-template-columns: repeat(10, 1fr); gap: 1px; padding: 3px; flex: 1 1 100%; }
+  .stage { padding-top: 0; flex: 0 0 auto; }
   .swatch { aspect-ratio: 1; }
-  .tool-extra { width: 100%; }
-  .tool-btn.wide { flex: 1; height: 34px; }
-  .chatpanel { flex: 0 0 210px; min-height: 180px; }
+  .tool-extra { width: 100%; gap: 4px; }
+  .tool-btn.wide { flex: 1; height: 28px; font-size: 6px; }
+  .chatpanel { flex: 1 1 auto; min-height: 170px; }
   .word-banner strong { font-size: 12px; }
   .select-card { padding: 20px; }
 }
@@ -976,4 +976,54 @@ body.cozy-on #screen-game::after {
   0%, 100% { opacity: 0.75; }
   40% { opacity: 1; }
   70% { opacity: 0.85; }
+}
+
+/* ---------------------------------------------- word strip above the drawing area */
+.word-strip {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: rgba(40, 23, 18, 0.94);
+  border-bottom: 4px solid #e8cfa0;
+  box-shadow: 0 4px 0 rgba(30, 14, 8, 0.6);
+}
+.ws-kicker {
+  font-family: var(--pixel);
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: #e8cfa0;
+}
+.ws-word {
+  font-family: var(--pixel);
+  font-size: clamp(14px, 3vw, 22px);
+  color: #fff;
+  text-shadow: 3px 3px 0 #2a140c;
+  letter-spacing: 1px;
+}
+.ws-de {
+  font-family: var(--body);
+  font-size: 21px;
+  font-style: normal;
+  color: #ffe28a;
+}
+.btn-red {
+  background: #e0433a;
+  color: #fff;
+  border-color: #6f120e;
+  box-shadow: 0 4px 0 #6f120e;
+  font-size: 9px;
+  padding: 8px 12px;
+}
+.btn-red:hover { filter: brightness(1.1); }
+@media (min-width: 981px) {
+  #screen-game.word-on .game-grid { height: calc(100vh - 168px); }
+}
+@media (max-width: 620px) {
+  .word-strip { gap: 8px; padding: 6px 8px; }
+  .ws-kicker { font-size: 7px; }
+  .ws-de { font-size: 18px; flex: 1 1 100%; text-align: center; }
 }

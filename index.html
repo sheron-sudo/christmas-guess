@@ -137,6 +137,13 @@
       <div class="gb-score" id="scoreLine"></div>
     </div>
 
+    <div class="word-strip" id="wordStrip" hidden>
+      <span class="ws-kicker" id="wordKicker">DRAW THIS</span>
+      <strong class="ws-word" id="wordText">—</strong>
+      <button id="translateBtn" class="btn btn-red" hidden>TRANSLATE</button>
+      <em class="ws-de" id="wordDe"></em>
+    </div>
+
     <div class="chaosbar" id="chaosBar"></div>
 
     <div class="game-grid">
@@ -147,7 +154,6 @@
           <button id="bgFillBtn" class="tool-btn wide" title="Fill whole background">BG FILL</button>
           <button id="undoBtn" class="tool-btn wide" title="Undo">UNDO</button>
           <button id="clearBtn" class="tool-btn wide" title="Clear all">CLEAR</button>
-          <button id="germanBtn" class="tool-btn wide de-btn" title="Show the word in German (half points)" hidden>DEUTSCH</button>
         </div>
       </aside>
 
@@ -167,11 +173,6 @@
             <div id="galleryGrid" class="gallery-grid"></div>
             <div id="galleryScores" class="gallery-scores"></div>
           </div>
-        </div>
-        <div class="word-banner" id="wordBanner" hidden>
-          <span id="wordKicker">DRAW THIS</span>
-          <strong id="wordText">—</strong>
-          <em id="wordBlanks"></em>
         </div>
       </div>
 

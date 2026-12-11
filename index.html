@@ -3,139 +3,229 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0e1420">
-<title>Doodle Drama — Christmas Edition</title>
+<meta name="theme-color" content="#241c45">
+<title>Christmas Guess — a pixel-art drawing party</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="snow" aria-hidden="true">
-  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-</div>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+<div id="sceneShade" aria-hidden="true"></div>
 
 <main id="app">
 
-  <!-- HOME -->
+  <!-- ===================== HOME ===================== -->
   <section id="screen-home" class="screen">
-    <div class="brand">
-      <div class="brand-badge">
-        <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
-          <path d="M32 5 L41 24 L58 26 L45 39 L49 58 L32 48 L15 58 L19 39 L6 26 L23 24 Z" fill="#ffd166"/>
-        </svg>
+    <div class="home-wrap">
+      <header class="logo">
+        <div class="logo-stars"><span>✱</span><span>✦</span><span>✱</span></div>
+        <h1>CHRISTMAS<span>GUESS</span></h1>
+        <p class="logo-sub">A CHRISTMAS DRAW &amp; GUESS PARTY</p>
+      </header>
+
+      <div class="panel home-card">
+        <label class="field">
+          <span>YOUR NAME</span>
+          <input id="nameInput" type="text" maxlength="18" placeholder="e.g. Mia" autocomplete="nickname">
+        </label>
+
+        <button id="createBtn" class="btn btn-gold btn-wide">CREATE A ROOM</button>
+
+        <div class="or"><span>OR JOIN A ROOM</span></div>
+
+        <div class="joinrow">
+          <input id="codeInput" class="code-input" type="text" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <button id="joinBtn" class="btn btn-green">JOIN</button>
+        </div>
+        <p id="homeError" class="error" hidden></p>
       </div>
-      <h1>Doodle Drama</h1>
-      <p class="tag">Draw it in 10 seconds. Guess it before anyone else.</p>
+
+      <p class="foot">No sign-up · No account · Up to 30 players · The host's tab is the server</p>
     </div>
-
-    <div class="card">
-      <label class="field">
-        <span>Your name</span>
-        <input id="nameInput" type="text" maxlength="18" placeholder="e.g. Mia" autocomplete="nickname">
-      </label>
-
-      <button id="createBtn" class="btn btn-primary">Create a room</button>
-
-      <div class="divider"><span>or join one</span></div>
-
-      <div class="joinrow">
-        <input id="codeInput" class="code-input" type="text" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false">
-        <button id="joinBtn" class="btn btn-ghost">Join</button>
-      </div>
-      <p id="homeError" class="error" hidden></p>
-    </div>
-
-    <p class="footnote">Christmas words · up to 25 players · no sign-up</p>
   </section>
 
-  <!-- LOBBY -->
+  <!-- ===================== LOBBY ===================== -->
   <section id="screen-lobby" class="screen hidden">
-    <div class="lobby-head">
-      <p class="kicker">Room code</p>
-      <div class="code-big" id="lobbyCode">····</div>
-      <div class="lobby-actions">
-        <button id="copyCodeBtn" class="btn btn-small btn-ghost">Copy code</button>
-        <button id="copyLinkBtn" class="btn btn-small btn-ghost">Copy invite link</button>
+    <div class="topbar">
+      <div class="tb-left">
+        <span class="tb-label">ROOM</span>
+        <strong id="lobbyCode" class="code-big">····</strong>
+        <button id="copyLinkBtn" class="btn btn-mini">COPY INVITE LINK</button>
+      </div>
+      <div class="tb-right">
+        <button id="snowToggle" class="btn btn-mini">SNOW PLAYGROUND</button>
+        <button id="leaveBtn" class="btn btn-mini btn-danger">LEAVE</button>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>Players <span id="playerCount" class="pill">1</span></h2>
-        <span class="hint">Share the code — everyone joins from their own phone.</span>
+    <div class="lobby-grid">
+      <div class="panel players-panel">
+        <div class="panel-head">
+          <h2>PLAYERS <span id="playerCount" class="pill">1</span></h2>
+          <span class="hint" id="lobbyHint">Share the code.</span>
+        </div>
+        <div id="lobbyPlayers" class="players"></div>
+        <div id="teamNote" class="team-note" hidden></div>
       </div>
-      <ul id="lobbyPlayers" class="players"></ul>
-    </div>
 
-    <div id="hostBar" class="hostbar">
-      <button id="startBtn" class="btn btn-primary btn-wide">Start game</button>
-      <span class="hint">You need at least 2 players.</span>
+      <div class="panel setup-panel" id="setupPanel">
+        <div class="panel-head"><h2>ROOM SETTINGS</h2></div>
+
+        <div id="hostSettings">
+          <div class="set-row">
+            <label for="drawSeconds">DRAW TIME <b id="drawSecondsVal">30 s</b></label>
+            <input id="drawSeconds" type="range" min="10" max="60" step="5" value="30">
+          </div>
+          <div class="set-row">
+            <label for="guessSeconds">GUESS TIME <b id="guessSecondsVal">60 s</b></label>
+            <input id="guessSeconds" type="range" min="15" max="120" step="5" value="60">
+          </div>
+          <div class="set-row">
+            <label for="rounds">ROUNDS <b id="roundsVal">6</b></label>
+            <div class="rounds-row">
+              <button class="btn btn-mini" data-rounds="-1">−</button>
+              <input id="rounds" type="range" min="2" max="50" step="1" value="6">
+              <button class="btn btn-mini" data-rounds="1">+</button>
+            </div>
+            <p class="hint" id="roundsHint">One person draws per round.</p>
+          </div>
+          <div class="set-row">
+            <span class="lbl">MODE</span>
+            <div class="seg" id="modeSeg">
+              <button data-mode="ffa" class="active">EVERYONE VS EVERYONE</button>
+              <button data-mode="teams">TEAMS</button>
+            </div>
+          </div>
+          <div class="set-row" id="teamCountRow" hidden>
+            <span class="lbl">TEAMS</span>
+            <div class="seg" id="teamCountSeg">
+              <button data-teams="2" class="active">2</button>
+              <button data-teams="3">3</button>
+              <button data-teams="4">4</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <label class="check">
+              <input id="allowRepeat" type="checkbox">
+              <span>Same person may draw more than once before everyone had a turn</span>
+            </label>
+          </div>
+        </div>
+
+        <p class="hint" id="guestSetupNote" hidden>The host sets the rules. You can change your name below.</p>
+
+        <button id="startBtn" class="btn btn-green btn-wide btn-big">START GAME</button>
+        <p class="hint center" id="startHint">You can start alone — the game fills in more players any time in a new room.</p>
+      </div>
     </div>
-    <p id="guestBar" class="hint center">Waiting for the host to start…</p>
   </section>
 
-  <!-- GAME -->
+  <!-- ===================== GAME ===================== -->
   <section id="screen-game" class="screen hidden">
-    <div class="gamebar">
-      <div class="round-pill">Round <span id="roundNow">1</span>/<span id="roundTotal">1</span></div>
-      <div class="drawer-line"><span id="drawerName">…</span> is drawing</div>
-      <div class="timer" id="timer"><span id="timerNum">10</span>s</div>
+    <div class="topbar gamebar">
+      <div class="gb-round">ROUND <b id="roundNow">1</b>/<b id="roundTotal">6</b></div>
+      <div class="gb-drawer" id="drawerLine">…</div>
+      <div class="gb-timer" id="timerBox"><span id="timerNum">0</span><small>s</small></div>
+      <div class="gb-score" id="scoreLine"></div>
     </div>
+
+    <div class="chaosbar" id="chaosBar"></div>
 
     <div class="game-grid">
+      <aside class="panel tools" id="toolRail">
+        <div class="tool-list" id="toolList"></div>
+        <div class="palette" id="palette"></div>
+        <div class="tool-extra">
+          <button id="bgFillBtn" class="tool-btn wide" title="Fill whole background">BG FILL</button>
+          <button id="undoBtn" class="tool-btn wide" title="Undo">UNDO</button>
+          <button id="clearBtn" class="tool-btn wide" title="Clear all">CLEAR</button>
+        </div>
+      </aside>
+
       <div class="stage">
-        <div id="wordBanner" class="word-banner" hidden>
-          <span class="word-label">Draw this</span>
-          <strong id="wordText">—</strong>
-        </div>
-
-        <div class="canvas-wrap" id="canvasWrap">
+        <div class="canvas-frame">
           <canvas id="board"></canvas>
-          <div id="revealOverlay" class="reveal" hidden>
-            <p class="reveal-label">The word was</p>
-            <p class="reveal-word" id="revealWord">—</p>
-            <p class="reveal-who" id="revealWho"></p>
+          <div class="canvas-lock" id="canvasLock" hidden>
+            <p id="lockText">Watch closely…</p>
           </div>
         </div>
-
-        <div id="tools" class="tools" hidden>
-          <div class="swatches" id="swatches"></div>
-          <div class="tool-right">
-            <button id="eraserBtn" class="tool-btn" title="Eraser" aria-label="Eraser">⌫</button>
-            <button id="undoBtn" class="tool-btn" title="Undo" aria-label="Undo">↺</button>
+        <!-- team gallery shown during the guess phase -->
+        <div id="galleryOverlay" hidden>
+          <div class="gallery-card">
+            <div class="gallery-head"><h2>ALL TEAMS</h2><span class="hint" id="galleryWord"></span></div>
+            <div id="galleryGrid" class="gallery-grid"></div>
+            <div id="galleryScores" class="gallery-scores"></div>
           </div>
+        </div>
+        <div class="word-banner" id="wordBanner" hidden>
+          <span>DRAW THIS</span>
+          <strong id="wordText">—</strong>
+          <em id="wordBlanks"></em>
         </div>
       </div>
 
-      <aside class="sidebar">
+      <aside class="panel chatpanel">
+        <div class="panel-head small"><h2>GUESSES</h2><span id="guessTimer" class="hint">—</span></div>
         <ul id="chatList" class="chat"></ul>
         <form id="guessForm" class="guessbar" autocomplete="off">
-          <input id="guessInput" type="text" maxlength="120" placeholder="Type your guess…" autocomplete="off" spellcheck="false">
-          <button class="btn btn-primary btn-send" type="submit" aria-label="Send">➤</button>
+          <input id="guessInput" type="text" maxlength="60" placeholder="Type your guess…" autocomplete="off" spellcheck="false" disabled>
+          <button class="btn btn-gold btn-send" type="submit">SEND</button>
         </form>
-        <p id="spectatorNote" class="hint center" hidden>You're drawing — the others are guessing.</p>
       </aside>
     </div>
+
+    <!-- selection overlay -->
+    <div id="selectOverlay" class="overlay" hidden>
+      <div class="select-card">
+        <p class="kicker" id="selectKicker">NEXT UP</p>
+        <h2 id="selectName">…</h2>
+        <p class="select-sub" id="selectSub">is drawing!</p>
+        <div class="countdown" id="selectCount">3</div>
+      </div>
+    </div>
+
+    <!-- between rounds result overlay -->
+    <div id="resultOverlay" class="overlay" hidden>
+      <div class="panel result-card">
+        <p class="kicker">THE WORD WAS</p>
+        <h2 id="resultWord">—</h2>
+        <div id="resultBody" class="result-body"></div>
+        <p class="hint" id="resultNext">Next round in 7 s…</p>
+        <button id="nextBtn" class="btn btn-gold" hidden>NEXT ROUND</button>
+      </div>
+    </div>
+
   </section>
 
-  <!-- END -->
+  <!-- ===================== END ===================== -->
   <section id="screen-end" class="screen hidden">
-    <div class="brand small">
-      <h1>That's a wrap</h1>
-      <p class="tag" id="endSub">Final scores</p>
+    <div class="end-wrap">
+      <header class="logo small">
+        <h1>THAT'S A WRAP<span>!</span></h1>
+        <p class="logo-sub" id="endSub">FINAL SCORES</p>
+      </header>
+
+      <div id="podium" class="podium"></div>
+      <div class="panel end-list-panel">
+        <h2 id="endListTitle">FINAL SCORES</h2>
+        <ol id="finalList" class="final"></ol>
+      </div>
+      <div class="end-actions">
+        <button id="againBtn" class="btn btn-green btn-big" hidden>BACK TO LOBBY</button>
+        <p class="hint" id="endGuestBar" hidden>Waiting for the host…</p>
+      </div>
     </div>
-    <ol id="finalList" class="final"></ol>
-    <div id="endHostBar" class="hostbar">
-      <button id="againBtn" class="btn btn-primary btn-wide">Play again</button>
-    </div>
-    <p id="endGuestBar" class="hint center">Waiting for the host…</p>
   </section>
 
 </main>
 
 <div id="toast" class="toast" hidden></div>
+<div id="snowHint" class="snow-hint" hidden>Drag the snow to make snowballs · drop 3 balls on top of each other · put the hat on top · pull the green tuft to get a carrot</div>
 
-<script src="peerjs.min.js?v=3"></script>
-<script src="engine.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="peerjs.min.js"></script>
+<script src="engine.js"></script>
+<script src="snow.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

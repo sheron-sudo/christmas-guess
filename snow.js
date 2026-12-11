@@ -371,7 +371,7 @@
     smokeTimer -= 1;
     if (smokeTimer <= 0) {
       smokeTimer = 8 + Math.random() * 6;
-      smoke.push({ x: 168 + rnd(-2, 2), y: 108, r: 2.4, life: 0, vx: rnd(-0.06, 0.12), vy: rnd(-0.35, -0.2) });
+      smoke.push({ x: 160 + rnd(-2, 2), y: 124, r: 2.4, life: 0, vx: rnd(-0.06, 0.12), vy: rnd(-0.35, -0.2) });
     }
     for (let i = smoke.length - 1; i >= 0; i--) {
       const s = smoke[i];
@@ -592,12 +592,11 @@
   }
 
   function drawHut() {
-    const x = 118;
-    const y = 128;
+    const x = 110;
     const w = 100;
     const h = 86;
     const groundY = GROUND + 4;
-    const base = groundY;
+    const base = groundY + 16;
 
     // body
     ctx.fillStyle = COL.wood;

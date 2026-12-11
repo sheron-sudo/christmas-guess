@@ -38,6 +38,7 @@ const TOOL_ICONS = {
 /* ------------------------------------------------------------------ state */
 
 let WORDS = [];
+let WORDS_DE = {};
 let engine = null;
 let hostPlayer = null;
 let peer = null;
@@ -63,6 +64,7 @@ let restoreTried = false;
 let reconnectTries = 0;
 let galleryOpen = false;
 let lastPhase = null;
+let germanOn = false;
 
 /* --------------------------------------------------------------- session */
 
@@ -147,6 +149,14 @@ function joinRoom(code, name, playerId) {
   mode = 'guest';
   joinedCode = code;
   peer = new Peer({ debug: 0 });
+  let greeted = false;
+  const joinTimer = setTimeout(() => {
+    if (me) return;
+    showHomeError('Cannot reach room ' + code + '. Check the code and your connection, then try again.');
+    toast('Could not connect to that room.');
+    resetNet();
+    setScreen('home');
+  }, 12000);
 
   peer.on('open', () => {
     conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
@@ -211,6 +221,7 @@ function handleMessage(msg) {
   switch (msg.t) {
     case 'hello':
       me = { id: msg.playerId, code: msg.code, isHost: msg.isHost };
+      if (conn) conn.__greeted = true;
       saveSession({ playerId: msg.playerId, code: msg.code, name: ($('nameInput').value || '').trim(), host: false });
       break;
     case 'state':
@@ -246,6 +257,7 @@ function applyState(state) {
 
   if (state.roundKey !== lastRoundKey) {
     lastRoundKey = state.roundKey;
+    germanOn = false;
     clearAllBoards();
     chatEntries = [];
     if (state.ops) {
@@ -370,6 +382,10 @@ function isDrawer() {
 function setScreen(name) {
   for (const id of ['screen-home', 'screen-lobby', 'screen-game', 'screen-end']) {
     $(id).classList.toggle('hidden', id !== 'screen-' + name);
+  }
+  if (name !== 'game') {
+    document.body.classList.remove('cozy-on');
+    if (window.CozyScene) CozyScene.setVisible(false);
   }
   if (name !== 'lobby') {
     document.body.classList.remove('snow-mode');
@@ -527,6 +543,9 @@ function renderGame() {
   $('screen-game').classList.toggle('watching', watching);
   if (window.SnowScene) SnowScene.setInteractive(watching);
   $('sceneShade').classList.toggle('dark', !watching);
+  const showCozy = !watching && room.phase !== 'end';
+  document.body.classList.toggle('cozy-on', showCozy);
+  if (window.CozyScene) CozyScene.setVisible(showCozy);
   $('watchNote').hidden = !watching;
   if (watching) {
     $('watchNote').textContent = (room.drawerNames || []).join(' & ') + ' is drawing — play in the snow while you wait';
@@ -550,17 +569,29 @@ function renderGame() {
     $('lockText').textContent = (room.drawerNames || []).join(' & ') + ' is drawing — watch!';
   }
 
-  // word banner
+  // word banner: drawer sees the word, everyone else gets the hangman mask while guessing
   const showWord = drawer && (room.phase === 'draw' || room.phase === 'guess') && room.word;
-  $('wordBanner').hidden = !showWord || watching;
-  if (showWord && !watching) {
+  const showMask = !drawer && room.phase === 'guess' && room.mask;
+  $('wordBanner').hidden = watching || (!showWord && !showMask);
+  $('wordKicker').textContent = showWord ? 'DRAW THIS' : 'GUESS THE WORD';
+  if (!watching && showWord) {
+    const german = germanOn ? (WORDS_DE[room.word] || '') : '';
     $('wordText').textContent = room.word;
+    $('wordBlanks').textContent = german ? 'auf Deutsch: ' + german : '';
+    $('wordBanner').classList.toggle('with-de', !!german);
+  } else if (!watching && showMask) {
+    $('wordText').textContent = room.mask;
+    $('wordBlanks').textContent = 'guess the word in the chat';
+  } else {
+    $('wordText').textContent = '';
     $('wordBlanks').textContent = '';
-  } else if ((room.phase === 'draw' || room.phase === 'guess') && !watching) {
-    $('wordBanner').hidden = false;
-    $('wordText').textContent = '?'.repeat(Math.max(0, room.wordLetters || 0));
-    $('wordBlanks').textContent = s.mode === 'teams' ? 'your team\'s drawing' : 'guess it after the drawing';
   }
+
+  // German help button (drawer only)
+  const canGerman = drawer && (room.phase === 'draw' || room.phase === 'guess') && !!WORDS_DE[room.word];
+  $('germanBtn').hidden = !canGerman;
+  $('germanBtn').classList.toggle('active', germanOn || !!room.germanHelp);
+  $('germanBtn').textContent = (germanOn || room.germanHelp) ? 'DEUTSCH AN (½ PUNKTE)' : 'DEUTSCH';
 
   // scores strip
   renderChaosBar();
@@ -665,7 +696,7 @@ function renderResult() {
     body.innerHTML = '<ul class="res-list">' + r.results.map((x) =>
       '<li><span>' + escapeHtml(x.name) + '</span><span class="hint">' + x.seconds + ' s</span><b class="pts">+' + x.points + '</b></li>'
     ).join('') + '</ul>' +
-      (r.drawerBonus ? '<p class="hint">' + escapeHtml((r.drawerNames || []).join(' & ')) + ' gets +' + r.drawerBonus + ' for drawing.</p>' : '');
+      (r.drawerBonus ? '<p class="hint">' + escapeHtml((r.drawerNames || []).join(' & ')) + ' gets +' + r.drawerBonus + ' for drawing' + (r.german ? ' (half points — German help was used).' : '.') + '</p>' : '');
   } else {
     body.innerHTML = '<p class="hint">Nobody guessed it in time.</p>';
   }
@@ -1042,6 +1073,14 @@ function bind() {
   });
   selectTool('marker');
 
+  $('germanBtn').addEventListener('click', () => {
+    if (!isDrawer() || germanOn) return;
+    if (!WORDS_DE[room.word]) return;
+    germanOn = true;
+    send({ t: 'german', on: true });
+    renderGame();
+  });
+
   $('bgFillBtn').addEventListener('click', () => {
     if (!isDrawer() || room.phase !== 'draw') return;
     doFill(0, 0, true);
@@ -1075,9 +1114,18 @@ function selectTool(id) {
 
 function tryHashJoin() {
   const code = (location.hash || '').replace('#', '').trim().toUpperCase();
-  if (code.length === 4 && !room && !mode) {
-    $('codeInput').value = code;
+  if (code.length !== 4 || room || mode) return;
+  $('codeInput').value = code;
+  const saved = loadSession();
+  if (saved && saved.name) {
+    $('nameInput').value = saved.name;
+    showHomeError('');
+    setTimeout(() => {
+      if (!room && !mode) joinRoom(code, saved.name);
+    }, 500);
+  } else {
     if (!$('nameInput').value) $('nameInput').focus();
+    showHomeError('Room ' + code + ' — type your name and tap Join.');
   }
 }
 
@@ -1086,6 +1134,7 @@ function tryHashJoin() {
 async function boot() {
   initBoards();
   SnowScene.init($('scene'), toast);
+  CozyScene.init($('cozy'));
   bind();
 
   try {
@@ -1093,6 +1142,12 @@ async function boot() {
     WORDS = await res.json();
   } catch (_) {
     WORDS = ['snowman', 'reindeer', 'stocking', 'candy cane', 'fireplace', 'mistletoe', 'sled', 'wreath'];
+  }
+  try {
+    const resDe = await fetch('words-de.json?x=' + Date.now());
+    WORDS_DE = await resDe.json();
+  } catch (_) {
+    WORDS_DE = {};
   }
   if (!Array.isArray(WORDS) || !WORDS.length) WORDS = ['snowman'];
 

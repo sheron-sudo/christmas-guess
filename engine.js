@@ -57,6 +57,22 @@
     return prev[b.length];
   }
 
+  function maskWord(word) {
+    const chars = Array.from(String(word || ''));
+    const letters = [];
+    chars.forEach((c, i) => { if (/[a-zA-Z0-9]/.test(c)) letters.push(i); });
+    if (!letters.length) return String(word || '');
+    const first = letters[0];
+    const last = letters[letters.length - 1];
+    return chars
+      .map((c, i) => {
+        if (i === first || i === last) return c;
+        if (/[a-zA-Z0-9]/.test(c)) return '_';
+        return c;
+      })
+      .join(' ');
+  }
+
   function clampInt(value, min, max, fallback) {
     const n = Math.round(Number(value));
     if (!Number.isFinite(n)) return fallback;
@@ -148,6 +164,8 @@
         remainMs: room.phaseEndsAt ? Math.max(0, room.phaseEndsAt - Date.now()) : 0,
         phaseMs: room.phaseMs,
         word: showWord ? room.word : null,
+        mask: (room.phase === 'draw' || room.phase === 'guess') && room.word ? maskWord(room.word) : '',
+        germanHelp: !!(room.roundData && room.roundData.german),
         wordLetters: room.word ? room.word.replace(/[^a-zA-Z0-9]/g, '').length : 0,
         lastWord: room.phase === 'reveal' && room.results ? room.results.word : null,
         results: room.phase === 'reveal' || room.phase === 'end' ? room.results : null,
@@ -408,7 +426,7 @@
       if (!room.drawerIds.length) return endGame();
       room.lastDrawerId = room.drawerIds[0];
       room.roundKey = 'r' + room.round + '-' + room.drawerIds.join('-');
-      room.roundData = { results: [], teamAnswered: room.teams.map(() => false), correctIds: new Set(), drawerBonus: 0 };
+      room.roundData = { results: [], teamAnswered: room.teams.map(() => false), correctIds: new Set(), drawerBonus: 0, german: false };
       setPhase('select', SELECT_MS, beginDraw);
       broadcastState({ ops: true });
     }
@@ -467,7 +485,7 @@
           data.results.push({ playerId: player.id, name: player.name, team: -1, points: secs, seconds: room.settings.guessSeconds - secs, first: data.results.length === 0 });
           const drawer = room.players.get(room.drawerIds[0]);
           if (drawer) {
-            const bonus = Math.floor(secs / 2);
+            const bonus = Math.floor(secs / (data.german ? 4 : 2));
             drawer.score += bonus;
             data.drawerBonus += bonus;
           }
@@ -506,7 +524,7 @@
         let best = 0;
         data.results.forEach((r) => { best = Math.max(best, r.points); });
         if (best > 0) {
-          const bonus = Math.floor(best / 2);
+          const bonus = Math.floor(best / (data.german ? 4 : 2));
           room.drawerIds.forEach((id) => {
             const drawer = room.players.get(id);
             if (drawer && room.teams[drawer.team]) room.teams[drawer.team].score += bonus;
@@ -524,6 +542,7 @@
         word: room.word,
         results: data.results,
         drawerBonus: data.drawerBonus,
+        german: !!data.german,
         drawerIds: room.drawerIds.slice(),
         drawerNames: drawerNames(),
         teams: teamTable,
@@ -631,6 +650,14 @@
         case 'redrawAll': {
           if (room.drawerIds.indexOf(player.id) < 0) return;
           broadcast({ t: 'redraw', team: player.team, ops: room.ops[player.team] || [] });
+          return;
+        }
+        case 'german': {
+          if (room.phase !== 'draw' && room.phase !== 'guess') return;
+          if (room.drawerIds.indexOf(player.id) < 0) return;
+          if (!room.roundData) return;
+          room.roundData.german = !!msg.on;
+          broadcastState();
           return;
         }
         case 'guess':

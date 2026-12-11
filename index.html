@@ -10,6 +10,7 @@
 </head>
 <body>
 
+<canvas id="cozy" aria-hidden="true"></canvas>
 <canvas id="scene" aria-hidden="true"></canvas>
 <div id="sceneShade" aria-hidden="true"></div>
 
@@ -146,6 +147,7 @@
           <button id="bgFillBtn" class="tool-btn wide" title="Fill whole background">BG FILL</button>
           <button id="undoBtn" class="tool-btn wide" title="Undo">UNDO</button>
           <button id="clearBtn" class="tool-btn wide" title="Clear all">CLEAR</button>
+          <button id="germanBtn" class="tool-btn wide de-btn" title="Show the word in German (half points)" hidden>DEUTSCH</button>
         </div>
       </aside>
 
@@ -167,7 +169,7 @@
           </div>
         </div>
         <div class="word-banner" id="wordBanner" hidden>
-          <span>DRAW THIS</span>
+          <span id="wordKicker">DRAW THIS</span>
           <strong id="wordText">—</strong>
           <em id="wordBlanks"></em>
         </div>
@@ -234,6 +236,7 @@
 <script src="peerjs.min.js"></script>
 <script src="engine.js"></script>
 <script src="snow.js"></script>
+<script src="cozy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

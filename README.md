@@ -17,13 +17,19 @@ No account, no server, no card: the players connect directly to the host's brows
    **everyone vs everyone** or 2–4 **teams**.
 4. Press **Start game** — you can start alone; the room fills up with players later.
 
+An invite link opens the page with the room code already filled in; with a name saved from a
+previous visit it joins on its own.
+
 ## Rules
 
 - One player (or one player per team) is picked at random each round and draws the word.
 - While they draw, only the drawer sees the drawing. The others see the snow playground with the
   timer and the drawer's name — unless the host switches on **Show the drawing live** in the room
   settings, then everybody watches the strokes appear.
-- After the drawing time everyone sees the finished picture and guesses in the chat.
+- After the drawing time everyone sees the finished picture and guesses in the chat. Above the
+  picture the word is shown Hangman-style: first and last letter and one line per missing letter.
+- The drawer can press **DEUTSCH** to see the word in German; the guessers still type English and
+  the drawer only gets half the drawing points for that round.
   Wrong guesses turn red, close guesses yellow, correct ones green. Case and small typos
   don't count against you.
 - Points by time left: 50 seconds left = 50 points, 10 left = 10 points. The person who
@@ -34,12 +40,15 @@ No account, no server, no card: the players connect directly to the host's brows
 
 ## The snow playground
 
+The drawing screen sits in a cozy pixel-art living room: a window with a snowstorm outside, a
+fireplace with a flickering fire and lights on the wall.
+
 The waiting screen is a pixel-art winter night with a hut, moon, stars and falling snow.
 The snow on the ground is playable: moving the cursor through it pushes it aside into little
 piles, and snowfall slowly builds a fresh layer again.
 
-Drag on the snow to form a snowball (hold and move to make it bigger). Balls roll, leave a track
-and pick up snow from the ground as they roll, so they grow. Drop three of them on top of each
+Press on the snow and drag: a snowball rolls along the ground, digs a track, picks up the snow it
+rolls over and grows. Every ball stays visible, and the ground keeps a new layer from the snowfall. Drop three of them on top of each
 other, put the top hat on top and pull the carrot out of the green tuft in the snow — the carrot
 comes out with a little pull animation and the tuft is gone. Three stacked balls + hat + carrot
 make the snowman. Balls that fly into the edge burst back into snow.

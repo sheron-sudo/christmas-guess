@@ -84,7 +84,7 @@
 
   function initHeights() {
     for (let x = 0; x < W; x++) {
-      heights[x] = 10 + Math.sin(x * 0.05) * 2.6 + Math.sin(x * 0.013 + 1.7) * 3.4 + rnd(-0.6, 0.6);
+      heights[x] = 16 + Math.sin(x * 0.05) * 2.6 + Math.sin(x * 0.013 + 1.7) * 3.4 + rnd(-0.6, 0.6);
     }
   }
 
@@ -193,7 +193,7 @@
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
       if (b.frozen) continue;
-      if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + 8) {
+      if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + 8 && p.y < b.y + b.r * 0.2) {
         pointer.mode = 'ball';
         pointer.target = b;
         b.held = true;
@@ -203,10 +203,13 @@
         return;
       }
     }
-    // snow ground -> form a new ball
-    if (p.y > groundAt(p.x) - 14) {
-      pointer.mode = 'form';
-      pointer.target = { x: p.x, y: p.y, r: 3, vx: 0, vy: 0, held: true, forming: true, restFrame: 0, rot: 0, rMax: 24 };
+    // pressing the snow starts a ball that rolls along the ground
+    if (p.y > groundAt(p.x) - 12) {
+      pointer.mode = 'roll';
+      pointer.target = {
+        x: p.x, y: groundAt(p.x) - 4, r: 3.5, vx: 0, vy: 0,
+        held: true, restFrame: 0, rot: 0, rMax: 26,
+      };
       return;
     }
     pointer.mode = null;
@@ -226,15 +229,22 @@
     if (ev.pointerId !== pointer.id) return;
     pointer.x = p.x;
     pointer.y = p.y;
-    if (pointer.mode === 'ball' || pointer.mode === 'form') {
+    if (pointer.mode === 'ball') {
       const b = pointer.target;
       if (!b) return;
       b.x = p.x;
       b.y = p.y;
-      if (b.forming) {
-        const d = Math.hypot(p.x - pointer.startX, p.y - pointer.startY);
-        b.r = Math.min(20, 3 + d * 0.07);
-      }
+    } else if (pointer.mode === 'roll') {
+      const b = pointer.target;
+      if (!b) return;
+      const dx = p.x - b.x;
+      b.x = Math.max(6, Math.min(W - 6, p.x));
+      b.rot += dx / Math.max(4, b.r);
+      b.vx = Math.max(-3, Math.min(3, dx * 0.35));
+      // the ball takes the snow it rolls over and grows with it
+      collectSnow(b, 2.2);
+      b.r = Math.min(b.rMax, b.r + Math.abs(dx) * 0.012);
+      b.y = groundAt(b.x) - b.r;
     } else if (pointer.mode === 'hat') {
       hat.x = p.x;
       hat.y = p.y;
@@ -256,7 +266,7 @@
       const j = i + d;
       if (j < 3 || j >= W - 3) continue;
       if (heights[j] <= 0.2) continue;
-      const take = Math.min(heights[j], 0.34 * (1 - Math.abs(d) / 6));
+      const take = Math.min(Math.max(0, heights[j] - 3), 1.2 * (1 - Math.abs(d) / 6));
       heights[j] -= take;
       const side = d < 0 ? -7 : 7;
       const k = Math.max(0, Math.min(W - 1, j + side));
@@ -322,10 +332,9 @@
       return;
     }
 
-    if (mode === 'form' && b) {
-      b.forming = false;
+    if (mode === 'roll' && b) {
       b.held = false;
-      b.vy = 0.6;
+      b.vy = 0;
       balls.push(b);
       sessionBalls += 1;
       if (sessionBalls === 2 && completeCount === 0) {
@@ -397,7 +406,7 @@
       if (f.x > W + 2) f.x = -2;
       const gy = groundAt(f.x);
       if (f.y > gy - 1) {
-        addSnow(f.x, 0.035);
+        addSnow(f.x, 0.05);
         f.y = rnd(-12, -2);
         f.x = rnd(0, W);
       }
@@ -502,21 +511,22 @@
     balls = balls.filter((b) => !b.dead);
   }
 
-  function collectSnow(b) {
+  function collectSnow(b, strength) {
     const surface = groundAt(b.x);
     if (b.y + b.r < surface - 4) return;
-    const reach = Math.max(3, Math.round(b.r * 0.55));
+    const mult = strength || 1;
+    const reach = Math.max(3, Math.round(b.r * 0.6));
     let took = 0;
     for (let d = -reach; d <= reach; d++) {
       const j = Math.round(b.x) + d;
       if (j < 1 || j >= W - 1) continue;
       if (heights[j] <= 0.25) continue;
-      const take = Math.min(heights[j], 0.012);
+      const take = Math.min(Math.max(0, heights[j] - 2), 1.6 * mult);
       heights[j] -= take;
       took += take;
     }
     if (took > 0 && b.r < (b.rMax || 24)) {
-      b.r = Math.min(b.rMax || 24, b.r + took * 0.16);
+      b.r = Math.min(b.rMax || 24, b.r + took * 0.008);
     }
   }
 
@@ -763,11 +773,16 @@
     ctx.closePath();
     ctx.fill();
 
-    // soft shadow line
+    // soft shadow line + light blue rim, so grooves and tracks read well
     ctx.fillStyle = COL.snowShade;
     for (let x = 0; x < W; x += 2) {
       const y = Math.round(groundAt(x));
       ctx.fillRect(x, y - 1, 2, 1);
+    }
+    ctx.fillStyle = '#dbe9f6';
+    for (let x = 0; x < W; x += 2) {
+      const y = Math.round(groundAt(x));
+      ctx.fillRect(x, y + 1, 2, 2);
     }
     // deeper snow shading at the bottom
     ctx.fillStyle = 'rgba(183,210,233,0.45)';
@@ -804,13 +819,9 @@
       if (b.dead || b.frozen) continue;
       drawSnowball(b.x, b.y, b.r, b.rot || 0);
     }
-    if (pointer.mode === 'form' && pointer.target) {
+    if (pointer.mode === 'roll' && pointer.target) {
       const b = pointer.target;
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 3, 0, Math.PI * 2);
-      ctx.stroke();
+      drawSnowball(b.x, b.y, b.r, b.rot || 0);
     }
   }
 

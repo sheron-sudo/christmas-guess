@@ -1,5 +1,7 @@
 # Christmas Guess (pixel-art)
 
+**Play: https://sheron-sudo.github.io/christmas-guess/**
+
 A free draw-and-guess party game for up to 30 players, in a pixel-art Christmas look.
 One player draws a secret Christmas word, everyone else guesses it before the timer runs out.
 

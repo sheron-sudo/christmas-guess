@@ -65,6 +65,7 @@
   let stars = [];
   let clouds = [];
   let smoke = [];
+  let puffs = [];
   let lastTime = 0;
   let hoverPlowAt = 0;
   let interactive = false;
@@ -472,6 +473,16 @@
       if (s.life > 150) smoke.splice(i, 1);
     }
 
+    // bursting balls throw a little puff of powder into the air
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const q = puffs[i];
+      q.life += 1;
+      q.vy += 0.17;
+      q.x += q.vx;
+      q.y += q.vy;
+      if (q.life > 24) puffs.splice(i, 1);
+    }
+
     // carrot pull animation
     if (carrot && !carrot.attached) {
       if (carrot.emerge < 1) {
@@ -654,6 +665,17 @@
     b.dead = true;
     const spread = Math.max(5, Math.round(b.r * 1.25));
     addSnow(b.x, 3.4 + b.r * 0.6, spread);
+    const n = Math.min(22, 8 + Math.round(b.r * 0.6));
+    for (let i = 0; i < n; i++) {
+      puffs.push({
+        x: b.x + rnd(-b.r * 0.7, b.r * 0.7),
+        y: b.y + rnd(-b.r * 0.6, b.r * 0.5),
+        vx: rnd(-1.7, 1.7),
+        vy: rnd(-2.3, -0.3),
+        s: Math.random() < 0.55 ? 1 : 2,
+        life: 0,
+      });
+    }
     onToastThrottled(cause === 'hard'
       ? 'Too high! The snowball burst into a heap of powder snow.'
       : 'Poof! The snowball burst back into snow.');
@@ -726,6 +748,14 @@
       ctx.globalAlpha = 0.85;
       ctx.fillRect(x, y, f.s, f.s);
       if (f.s === 2) ctx.fillRect(x + 1, y + 1, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+
+    // powder thrown up by a bursting ball
+    for (const q of puffs) {
+      ctx.globalAlpha = Math.max(0, 1 - q.life / 24);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s);
     }
     ctx.globalAlpha = 1;
 

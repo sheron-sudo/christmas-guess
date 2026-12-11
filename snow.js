@@ -9,7 +9,15 @@
   const W = 480;
   const H = 280;
   const GROUND = 214;
-  const GRAVITY = 0.14;
+  // snowballs fall like real snowballs: steady pull down, capped speed
+  const GRAVITY = 0.5;
+  const MAX_VY = 15;
+  // a ball dropped from too high bursts back into powder snow
+  const BURST_DROP = 92;
+  const BURST_SPEED = 5.6;
+  const BURST_HARD = 13.2;
+  // the snow cover grows back from the falling flakes
+  const REGROW_RATE = 0.05;
 
   const COL = {
     sky: ['#171239', '#201847', '#2a1d55', '#352463', '#463070'],
@@ -47,6 +55,7 @@
   let dprH = H;
 
   let heights = new Float32Array(W);
+  let baseHeights = new Float32Array(W);
   let flakes = [];
   let balls = [];
   let snowmen = [];
@@ -71,20 +80,39 @@
     return GROUND - heights[i];
   }
 
-  function addSnow(x, amount) {
+  function addSnow(x, amount, spread, upToBase) {
     const i = Math.max(0, Math.min(W - 1, Math.round(x)));
-    const spread = 3;
-    for (let d = -spread; d <= spread; d++) {
+    const sp = spread === undefined ? 3 : spread;
+    for (let d = -sp; d <= sp; d++) {
       const j = i + d;
       if (j < 0 || j >= W) continue;
-      const falloff = 1 - Math.abs(d) / (spread + 1);
-      heights[j] = Math.min(52, heights[j] + amount * falloff);
+      const falloff = 1 - Math.abs(d) / (sp + 1);
+      const next = heights[j] + amount * falloff;
+      if (upToBase) {
+        // flakes refill what was dug away, they never pile the cover up
+        if (heights[j] >= baseHeights[j]) continue;
+        heights[j] = Math.min(baseHeights[j], next);
+      } else {
+        heights[j] = Math.min(64, next);
+      }
     }
   }
 
   function initHeights() {
     for (let x = 0; x < W; x++) {
-      heights[x] = 16 + Math.sin(x * 0.05) * 2.6 + Math.sin(x * 0.013 + 1.7) * 3.4 + rnd(-0.6, 0.6);
+      const h = 16 + Math.sin(x * 0.05) * 2.6 + Math.sin(x * 0.013 + 1.7) * 3.4 + rnd(-0.6, 0.6);
+      heights[x] = h;
+      baseHeights[x] = h;
+    }
+  }
+
+  // The flakes keep falling: every dip the snowballs dug out fills up again
+  // within a few seconds, up to the normal snow cover.
+  function regrowSnow() {
+    for (let x = 0; x < W; x++) {
+      const target = baseHeights[x];
+      const deficit = target - heights[x];
+      if (deficit > 0.06) heights[x] = Math.min(target, heights[x] + REGROW_RATE);
     }
   }
 
@@ -199,6 +227,8 @@
         b.held = true;
         b.vx = 0;
         b.vy = 0;
+        b.throwVX = 0;
+        b.throwVY = 0;
         b.restingOn = null;
         return;
       }
@@ -232,6 +262,9 @@
     if (pointer.mode === 'ball') {
       const b = pointer.target;
       if (!b) return;
+      // remember the drag speed so a quick flick carries over into the fall
+      b.throwVX = (p.x - b.x) * 5;
+      b.throwVY = (p.y - b.y) * 5;
       b.x = p.x;
       b.y = p.y;
     } else if (pointer.mode === 'roll') {
@@ -335,6 +368,8 @@
     if (mode === 'roll' && b) {
       b.held = false;
       b.vy = 0;
+      b.airFrom = undefined;
+      b.restingOn = null;
       balls.push(b);
       sessionBalls += 1;
       if (sessionBalls === 2 && completeCount === 0) {
@@ -345,9 +380,13 @@
 
     if (mode === 'ball' && b) {
       b.held = false;
-      const vx = (pointer.x - pointer.lastX);
-      b.vx = Math.max(-3, Math.min(3, vx * 0.25));
-      b.vy = 0.3;
+      // let go: the ball drops from where it is and falls down to the ground
+      b.vx = Math.max(-4, Math.min(4, b.throwVX || 0));
+      b.vy = Math.max(0, Math.min(7, b.throwVY || 0));
+      b.throwVX = 0;
+      b.throwVY = 0;
+      b.airFrom = b.y;
+      b.restingOn = null;
       b.restFrame = 0;
     }
   }
@@ -406,7 +445,7 @@
       if (f.x > W + 2) f.x = -2;
       const gy = groundAt(f.x);
       if (f.y > gy - 1) {
-        addSnow(f.x, 0.05);
+        addSnow(f.x, 0.085, 2, true);
         f.y = rnd(-12, -2);
         f.x = rnd(0, W);
       }
@@ -442,73 +481,152 @@
       if (sprout.wobble > 0) sprout.wobble = Math.max(0, sprout.wobble - 0.02);
     }
 
-    // balls
+    stepBalls();
+
+    // flakes fill the holes the snowballs dug, so the cover is back in seconds
+    regrowSnow();
+
+    // remove burst balls
+    balls = balls.filter((b) => !b.dead);
+  }
+
+  /* ------------------------------------------------------- ball physics */
+
+  function stepBalls() {
+    const active = [];
     for (const b of balls) {
-      if (b.frozen) continue;
+      if (b.dead || b.frozen) continue;
       if (b.held) {
         // snow sticks to a ball that is dragged along the ground
         collectSnow(b);
         continue;
       }
-      b.vy += GRAVITY;
-      b.vx *= 0.995;
+      active.push(b);
+    }
+    // highest ball first, so the one on top always settles onto the one below
+    active.sort((a, b) => a.y - b.y);
+
+    // 1. gravity: a ball in the air always falls, down to the ground
+    for (const b of active) {
+      const y0 = b.y;
+      b.vy = Math.min(MAX_VY, (b.vy || 0) + GRAVITY);
+      b.vx = (b.vx || 0) * 0.994;
       b.x += b.vx;
       b.y += b.vy;
+      if (b.airFrom === undefined) b.airFrom = y0;
+      b.rot = (b.rot || 0) + b.vx / Math.max(4, b.r);
 
-      // side walls: burst
-      if (b.x < b.r * 0.4 || b.x > W - b.r * 0.4) {
-        burst(b);
+      // side walls: the ball bursts and its snow runs down the wall
+      if (b.x < b.r * 0.45 || b.x > W - b.r * 0.45) { burst(b, 'wall'); continue; }
+      if (b.y > H + 40) { burst(b, 'wall'); continue; }
+    }
+
+    // 2. ground contact: land softly, or burst when dropped from too high
+    for (const b of active) {
+      if (b.dead) continue;
+      const gy = groundAt(b.x);
+      if (b.y + b.r < gy) continue;
+      const drop = b.airFrom === undefined ? 0 : b.y - b.airFrom;
+      const impact = b.vy;
+      if (impact > BURST_HARD || (drop > BURST_DROP && impact > BURST_SPEED)) {
+        burst(b, 'hard');
         continue;
       }
-      const gy = groundAt(b.x);
-      if (b.y + b.r > gy) {
-        if (b.vy > 7.5) { burst(b); continue; }
-        b.y = gy - b.r;
-        b.vy *= -0.28;
-        b.vx *= 0.78;
-        if (Math.abs(b.vy) < 0.35) b.vy = 0;
-        b.restingOn = null;
-        b.restFrame += 1;
-      } else if (b.y + b.r > groundAt(b.x) - 3) {
-        b.restFrame += 1;
+      b.y = gy - b.r;
+      if (impact > 1.8) {
+        b.vy = -impact * 0.2;
+        b.vx *= 0.72;
+        b.airFrom = b.y;
       } else {
-        b.restFrame = 0;
+        b.vy = 0;
+        b.vx *= Math.abs(b.vx) > 0.8 ? 0.95 : 0.55;
+        b.airFrom = undefined;
       }
-      if (b.y > H + 40) { burst(b); continue; }
+      if (Math.abs(b.vx) > 0.14) collectSnow(b);
+    }
 
-      b.rot = (b.rot || 0) + b.vx / Math.max(4, b.r);
-      if (Math.abs(b.vx) > 0.12 && !b.restingOn && b.y + b.r > gy - 2) collectSnow(b);
+    // 3. ball against ball: proper contact, so nothing hovers in mid air
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < active.length; i++) {
+        const b = active[i];
+        if (b.dead) continue;
+        for (let j = i + 1; j < active.length; j++) {
+          const o = active[j];
+          if (o.dead) continue;
+          let dx = b.x - o.x;
+          let dy = b.y - o.y;
+          let dist = Math.hypot(dx, dy);
+          const minD = b.r + o.r;
+          if (dist >= minD) continue;
+          if (dist < 0.001) { dx = 0; dy = -1; dist = 0.001; }
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = minD - dist;
 
-      // ball-ball
-      for (const o of balls) {
-        if (o === b || o.held) continue;
-        const dx = b.x - o.x;
-        const dy = b.y - o.y;
-        const dist = Math.hypot(dx, dy);
-        const minD = b.r + o.r;
-        if (dist > 0 && dist < minD) {
-          const above = dy < -Math.abs(dx) * 0.6;
-          if (above && Math.abs(b.vx) < 2.2) {
+          // one ball pretty much on top of the other: it settles onto it
+          if (ny < 0 && Math.abs(nx) < 0.6) {
+            const drop = b.airFrom === undefined ? 0 : b.y - b.airFrom;
+            if (b.vy > BURST_HARD || (drop > BURST_DROP && b.vy > BURST_SPEED)) {
+              burst(b, 'hard');
+              continue;
+            }
+            b.x += (o.x - b.x) * 0.35;
             b.y = o.y - minD;
-            b.x += (o.x - b.x) * 0.25;
             b.vy = 0;
-            b.vx *= 0.6;
+            b.vx *= 0.5;
+            b.airFrom = undefined;
             b.restingOn = o;
-            b.restFrame += 2;
-          } else {
-            const push = (minD - dist) / 2;
-            const nx = dx / dist;
-            const ny = dy / dist;
-            b.x += nx * push;
-            b.y += ny * push;
-            b.vx += nx * 0.4;
-            b.vy += ny * 0.25;
+            continue;
+          }
+
+          // side by side: push apart and trade the speed along the contact
+          const total = b.r + o.r;
+          b.x += nx * overlap * (o.r / total);
+          b.y += ny * overlap * (o.r / total);
+          o.x -= nx * overlap * (b.r / total);
+          o.y -= ny * overlap * (b.r / total);
+          const vn = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
+          if (vn < 0) {
+            const k = vn * 0.55;
+            b.vx -= nx * k;
+            b.vy -= ny * k;
+            o.vx += nx * k;
+            o.vy += ny * k;
+          }
+          if (Math.abs(ny) > 0.3) {
+            b.restingOn = null;
+            o.restingOn = null;
           }
         }
       }
     }
-    // remove old bursts handled in place
-    balls = balls.filter((b) => !b.dead);
+
+    // 4. nothing ends up inside the snow: sitting on the surface is the floor
+    for (const b of active) {
+      if (b.dead) continue;
+      const gy = groundAt(b.x);
+      if (b.y + b.r > gy) {
+        b.y = gy - b.r;
+        if (b.vy > 0) b.vy = 0;
+        b.airFrom = undefined;
+      }
+    }
+
+    // 5. refresh who rests on whom from the real contacts
+    for (const b of active) {
+      if (b.dead) continue;
+      let on = null;
+      for (const o of active) {
+        if (o === b || o.dead) continue;
+        const dx = b.x - o.x;
+        const dy = b.y - o.y;
+        const d = Math.hypot(dx, dy);
+        if (d > b.r + o.r + 0.8) continue;
+        if (dy < 0 && Math.abs(dx) < (b.r + o.r) * 0.62) { on = o; break; }
+      }
+      b.restingOn = on;
+      b.restFrame = on || b.y + b.r >= groundAt(b.x) - 1.5 ? 2 : 0;
+    }
   }
 
   function collectSnow(b, strength) {
@@ -530,10 +648,15 @@
     }
   }
 
-  function burst(b) {
+  // a bursting ball turns back into powder snow and leaves a little mound
+  function burst(b, cause) {
+    if (b.dead) return;
     b.dead = true;
-    addSnow(b.x, b.r * 0.55 + 1);
-    onToastThrottled('Poof! The snowball burst back into snow.');
+    const spread = Math.max(5, Math.round(b.r * 1.25));
+    addSnow(b.x, 3.4 + b.r * 0.6, spread);
+    onToastThrottled(cause === 'hard'
+      ? 'Too high! The snowball burst into a heap of powder snow.'
+      : 'Poof! The snowball burst back into snow.');
   }
 
   let smokeTimer = 30;

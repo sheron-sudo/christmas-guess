@@ -45,13 +45,14 @@ fireplace with a flickering fire and lights on the wall.
 
 The waiting screen is a pixel-art winter night with a hut, moon, stars and falling snow.
 The snow on the ground is playable: moving the cursor through it pushes it aside into little
-piles, and snowfall slowly builds a fresh layer again.
+piles, and the falling flakes fill every hole again within a few seconds.
 
 Press on the snow and drag: a snowball rolls along the ground, digs a track, picks up the snow it
 rolls over and grows. Every ball stays visible, and the ground keeps a new layer from the snowfall. Drop three of them on top of each
 other, put the top hat on top and pull the carrot out of the green tuft in the snow — the carrot
 comes out with a little pull animation and the tuft is gone. Three stacked balls + hat + carrot
-make the snowman. Balls that fly into the edge burst back into snow.
+make the snowman. Balls fall straight down; a ball dropped from too high, or one that hits the
+edge, bursts and leaves a heap of powder snow on the ground.
 
 ## Self-hosting
 

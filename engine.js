@@ -73,6 +73,7 @@
       mode,
       teamCount: mode === 'teams' ? clampInt(src.teamCount, 2, 4, base.teamCount) : 0,
       allowRepeat: !!src.allowRepeat,
+      showLive: !!src.showLive,
       teamNames: Array.isArray(src.teamNames) ? src.teamNames.slice(0, 4).map((n, i) => cleanName(n, 'Team ' + (i + 1))) : null,
     };
     if (settings.mode === 'teams' && settings.teamNames) settings.teamNames = settings.teamNames.slice(0, settings.teamCount);
@@ -202,7 +203,7 @@
         id: nextId(), name: cleanName(hostName, 'Host'), color: COLORS[0],
         score: 0, team: 0, isHost: true, conn: null,
       };
-      const base = { drawSeconds: 30, guessSeconds: 60, rounds: 6, teamCount: 2, allowRepeat: false, teamNames: null };
+      const base = { drawSeconds: 30, guessSeconds: 60, rounds: 6, teamCount: 2, allowRepeat: false, showLive: false, teamNames: null };
       const s = sanitizeSettings(settings, base);
       if (s.mode === 'teams') {
         const names = (s.teamNames || ['Team 1', 'Team 2', 'Team 3', 'Team 4']).slice(0, s.teamCount);

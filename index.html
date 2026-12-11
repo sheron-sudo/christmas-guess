@@ -111,6 +111,12 @@
               <span>Same person may draw more than once before everyone had a turn</span>
             </label>
           </div>
+          <div class="set-row">
+            <label class="check">
+              <input id="showLive" type="checkbox">
+              <span>Show the drawing live to the other players (off: they see the snow playground while someone draws)</span>
+            </label>
+          </div>
         </div>
 
         <p class="hint" id="guestSetupNote" hidden>The host sets the rules. You can change your name below.</p>
@@ -150,6 +156,8 @@
             <p id="lockText">Watch closely…</p>
           </div>
         </div>
+        <p class="watch-note" id="watchNote" hidden></p>
+
         <!-- team gallery shown during the guess phase -->
         <div id="galleryOverlay" hidden>
           <div class="gallery-card">

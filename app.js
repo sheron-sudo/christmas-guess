@@ -60,6 +60,7 @@ let settingsDraft = null;
 let settingsTimer = null;
 let joinedCode = null;
 let restoreTried = false;
+let reconnectTries = 0;
 let galleryOpen = false;
 let lastPhase = null;
 
@@ -153,12 +154,20 @@ function joinRoom(code, name, playerId) {
       conn.send(JSON.stringify({ t: 'join', code, name, playerId: playerId || null }));
     });
     conn.on('data', (raw) => {
+      reconnectTries = 0;
       let data = raw;
       if (typeof raw === 'string') { try { data = JSON.parse(raw); } catch (_) { return; } }
       handleMessage(data);
     });
     conn.on('close', () => {
       if (!me) return;
+      reconnectTries += 1;
+      if (reconnectTries > 5) {
+        toast('The host closed the room. Ask for a new room code.');
+        resetNet();
+        setScreen('home');
+        return;
+      }
       toast('Connection lost — trying to rejoin.');
       setTimeout(() => {
         const s = loadSession();
@@ -390,6 +399,7 @@ function hostSettingsFromControls() {
     mode: document.querySelector('#modeSeg .active').dataset.mode,
     teamCount: Number(document.querySelector('#teamCountSeg .active').dataset.teams),
     allowRepeat: $('allowRepeat').checked,
+    showLive: $('showLive').checked,
   };
 }
 
@@ -409,6 +419,7 @@ function renderLobby() {
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
   document.querySelectorAll('#teamCountSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.teams) === (room.teams.length || 2)));
   $('allowRepeat').checked = !!s.allowRepeat;
+  $('showLive').checked = !!s.showLive;
   $('teamCountRow').hidden = s.mode !== 'teams';
   $('hostSettings').hidden = !isHost;
   $('guestSetupNote').hidden = isHost;
@@ -512,6 +523,15 @@ function renderGame() {
   const drawer = isDrawer();
   const activeTeam = myTeam();
   const showStage = room.phase !== 'select';
+  const watching = room.phase === 'draw' && !drawer && !s.showLive;
+  $('screen-game').classList.toggle('watching', watching);
+  if (window.SnowScene) SnowScene.setInteractive(watching);
+  $('sceneShade').classList.toggle('dark', !watching);
+  $('watchNote').hidden = !watching;
+  if (watching) {
+    $('watchNote').textContent = (room.drawerNames || []).join(' & ') + ' is drawing — play in the snow while you wait';
+  }
+  $('galleryWord').textContent = room.phase === 'guess' ? 'Guess the word in the chat' : '';
 
   // stage selection overlay
   const selectOpen = room.phase === 'select';
@@ -532,11 +552,11 @@ function renderGame() {
 
   // word banner
   const showWord = drawer && (room.phase === 'draw' || room.phase === 'guess') && room.word;
-  $('wordBanner').hidden = !showWord;
-  if (showWord) {
+  $('wordBanner').hidden = !showWord || watching;
+  if (showWord && !watching) {
     $('wordText').textContent = room.word;
     $('wordBlanks').textContent = '';
-  } else if (room.phase === 'draw' || room.phase === 'guess') {
+  } else if ((room.phase === 'draw' || room.phase === 'guess') && !watching) {
     $('wordBanner').hidden = false;
     $('wordText').textContent = '?'.repeat(Math.max(0, room.wordLetters || 0));
     $('wordBlanks').textContent = s.mode === 'teams' ? 'your team\'s drawing' : 'guess it after the drawing';
@@ -549,7 +569,7 @@ function renderGame() {
   const canGuess = room.phase === 'guess' && !drawer;
   $('guessInput').disabled = !canGuess;
   $('guessForm').classList.toggle('off', !canGuess);
-  $('guessInput').placeholder = canGuess ? 'Type your guess…' : (drawer ? 'You are drawing…' : 'Guessing opens after the drawing');
+  $('guessInput').placeholder = canGuess ? 'Type your guess…' : (drawer ? 'You are drawing…' : 'Guessing opens soon…');
   $('guessTimer').textContent = room.phase === 'guess' ? Math.ceil(Math.max(0, localDeadline - performance.now()) / 1000) + ' s' : '—';
 
   // team gallery
@@ -963,7 +983,7 @@ function bind() {
     clearTimeout(settingsTimer);
     settingsTimer = setTimeout(() => send({ t: 'settings', settings: s }), 120);
   };
-  ['drawSeconds', 'guessSeconds', 'rounds', 'allowRepeat'].forEach((id) => {
+  ['drawSeconds', 'guessSeconds', 'rounds', 'allowRepeat', 'showLive'].forEach((id) => {
     $(id).addEventListener('input', () => {
       $('drawSecondsVal').textContent = $('drawSeconds').value + ' s';
       $('guessSecondsVal').textContent = $('guessSeconds').value + ' s';

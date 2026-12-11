@@ -57,6 +57,7 @@
   let clouds = [];
   let smoke = [];
   let lastTime = 0;
+  let hoverPlowAt = 0;
   let interactive = false;
   let onToast = null;
   let pointer = { down: false, x: 0, y: 0, id: null, mode: null, target: null, startX: 0, startY: 0, lastX: 0, lastY: 0 };
@@ -83,7 +84,7 @@
 
   function initHeights() {
     for (let x = 0; x < W; x++) {
-      heights[x] = 6 + Math.sin(x * 0.05) * 2.4 + Math.sin(x * 0.013 + 1.7) * 3.2 + rnd(-0.6, 0.6);
+      heights[x] = 10 + Math.sin(x * 0.05) * 2.6 + Math.sin(x * 0.013 + 1.7) * 3.4 + rnd(-0.6, 0.6);
     }
   }
 
@@ -101,8 +102,8 @@
       flakes.push({ x: rnd(0, W), y: rnd(0, H), s: Math.random() < 0.25 ? 2 : 1, vy: rnd(0.18, 0.55), vx: rnd(-0.12, 0.12), p: rnd(0, 6.28) });
     }
     smoke = [];
-    hat = { x: 44, y: GROUND - 6, w: 26, h: 20, held: false, attached: null, homeX: 44, homeY: GROUND - 6 };
-    sprout = { x: 78, y: GROUND - 12, pulled: false };
+    hat = { x: 44, y: GROUND - 6, w: 26, h: 20, held: false, attached: null, used: false, homeX: 44, homeY: GROUND - 6 };
+    sprout = { x: 78, y: GROUND - 12, gone: false, wobble: 0 };
     carrot = null;
     balls = [];
     snowmen = [];
@@ -172,11 +173,20 @@
       hat.held = true;
       return;
     }
-    // sprout -> pull carrot
-    if (sprout && !sprout.pulled && Math.hypot(p.x - sprout.x, p.y - sprout.y) < 26) {
+    // sprout -> pull the carrot out of the ground
+    if (sprout && !sprout.gone && !carrot && Math.hypot(p.x - sprout.x, p.y - sprout.y) < 26) {
+      pointer.mode = 'pull';
+      carrot = {
+        x: sprout.x, y: groundAt(sprout.x) - 2, held: true, emerge: 0,
+        originX: sprout.x, originY: groundAt(sprout.x) - 2,
+      };
+      sprout.wobble = 1;
+      return;
+    }
+    // a dropped carrot can be picked up again
+    if (carrot && !carrot.attached && !carrot.held && Math.hypot(p.x - carrot.x, p.y - carrot.y) < 24) {
       pointer.mode = 'carrot';
-      sprout.pulled = true;
-      carrot = { x: p.x, y: p.y, held: true };
+      carrot.held = true;
       return;
     }
     // existing ball?
@@ -196,15 +206,24 @@
     // snow ground -> form a new ball
     if (p.y > groundAt(p.x) - 14) {
       pointer.mode = 'form';
-      pointer.target = { x: p.x, y: p.y, r: 4, vx: 0, vy: 0, held: true, forming: true, restFrame: 0 };
+      pointer.target = { x: p.x, y: p.y, r: 3, vx: 0, vy: 0, held: true, forming: true, restFrame: 0, rot: 0, rMax: 24 };
       return;
     }
     pointer.mode = null;
   }
 
   function onMove(ev) {
-    if (!interactive || !pointer.down || ev.pointerId !== pointer.id) return;
+    if (!interactive) return;
     const p = toLocal(ev);
+    if (!pointer.down) {
+      const now = performance.now();
+      if (now - hoverPlowAt > 24) {
+        hoverPlowAt = now;
+        plowSnow(p.x, p.y);
+      }
+      return;
+    }
+    if (ev.pointerId !== pointer.id) return;
     pointer.x = p.x;
     pointer.y = p.y;
     if (pointer.mode === 'ball' || pointer.mode === 'form') {
@@ -214,13 +233,34 @@
       b.y = p.y;
       if (b.forming) {
         const d = Math.hypot(p.x - pointer.startX, p.y - pointer.startY);
-        b.r = Math.min(22, 4 + d * 0.16);
+        b.r = Math.min(20, 3 + d * 0.07);
       }
     } else if (pointer.mode === 'hat') {
       hat.x = p.x;
       hat.y = p.y;
-    } else if (pointer.mode === 'carrot') {
-      if (carrot) { carrot.x = p.x; carrot.y = p.y; }
+    } else if (pointer.mode === 'pull' || pointer.mode === 'carrot') {
+      if (carrot) {
+        carrot.x += (p.x - carrot.x) * 0.45;
+        carrot.y += (p.y - carrot.y) * 0.45;
+      }
+    }
+  }
+
+  // push the snow aside where the cursor moves through it
+  function plowSnow(x, y) {
+    if (x < 2 || x > W - 2 || y < 0 || y > H) return;
+    const surface = groundAt(x);
+    if (y < surface - 12 || y > surface + 22) return;
+    const i = Math.round(x);
+    for (let d = -5; d <= 5; d++) {
+      const j = i + d;
+      if (j < 3 || j >= W - 3) continue;
+      if (heights[j] <= 0.2) continue;
+      const take = Math.min(heights[j], 0.34 * (1 - Math.abs(d) / 6));
+      heights[j] -= take;
+      const side = d < 0 ? -7 : 7;
+      const k = Math.max(0, Math.min(W - 1, j + side));
+      heights[k] = Math.min(52, heights[k] + take * 0.62);
     }
   }
 
@@ -260,7 +300,7 @@
       return;
     }
 
-    if (mode === 'carrot') {
+    if (mode === 'carrot' || mode === 'pull') {
       const stack = findStack(3);
       let attached = false;
       if (stack && hat.attached === stack[stack.length - 1]) {
@@ -274,10 +314,10 @@
           tryFinish(stack);
         }
       }
-      if (!attached) {
-        carrot = null;
-        sprout.pulled = false;
-        onToast('The carrot slipped into the snow — pull the green tuft again.');
+      if (!attached && carrot) {
+        carrot.held = false;
+        if (carrot.y > groundAt(carrot.x) - 6) carrot.y = groundAt(carrot.x) - 3;
+        onToast('The carrot is out of the ground — drag it onto the snowman\u2019s head.');
       }
       return;
     }
@@ -339,6 +379,8 @@
       b.restingOn = null;
     }
     snowmen.push({ balls: stack.slice(), x: stack[1].x, y: stack[1].y });
+    hat.used = true;
+    hat.attached = null;
     completeCount += 1;
     onToast('Snowman complete! ⛄ Nice work.');
   }
@@ -382,9 +424,23 @@
       if (s.life > 150) smoke.splice(i, 1);
     }
 
+    // carrot pull animation
+    if (carrot && !carrot.attached) {
+      if (carrot.emerge < 1) {
+        carrot.emerge = Math.min(1, carrot.emerge + 0.05);
+        if (carrot.emerge >= 1 && !sprout.gone) sprout.gone = true;
+      }
+      if (sprout.wobble > 0) sprout.wobble = Math.max(0, sprout.wobble - 0.02);
+    }
+
     // balls
     for (const b of balls) {
-      if (b.held || b.frozen) continue;
+      if (b.frozen) continue;
+      if (b.held) {
+        // snow sticks to a ball that is dragged along the ground
+        collectSnow(b);
+        continue;
+      }
       b.vy += GRAVITY;
       b.vx *= 0.995;
       b.x += b.vx;
@@ -410,6 +466,9 @@
         b.restFrame = 0;
       }
       if (b.y > H + 40) { burst(b); continue; }
+
+      b.rot = (b.rot || 0) + b.vx / Math.max(4, b.r);
+      if (Math.abs(b.vx) > 0.12 && !b.restingOn && b.y + b.r > gy - 2) collectSnow(b);
 
       // ball-ball
       for (const o of balls) {
@@ -441,6 +500,24 @@
     }
     // remove old bursts handled in place
     balls = balls.filter((b) => !b.dead);
+  }
+
+  function collectSnow(b) {
+    const surface = groundAt(b.x);
+    if (b.y + b.r < surface - 4) return;
+    const reach = Math.max(3, Math.round(b.r * 0.55));
+    let took = 0;
+    for (let d = -reach; d <= reach; d++) {
+      const j = Math.round(b.x) + d;
+      if (j < 1 || j >= W - 1) continue;
+      if (heights[j] <= 0.25) continue;
+      const take = Math.min(heights[j], 0.012);
+      heights[j] -= take;
+      took += take;
+    }
+    if (took > 0 && b.r < (b.rMax || 24)) {
+      b.r = Math.min(b.rMax || 24, b.r + took * 0.16);
+    }
   }
 
   function burst(b) {
@@ -523,9 +600,11 @@
     drawSprout();
     drawBalls();
     drawSnowmen();
-    if (!hat.attached) drawHat(hat.x, hat.y);
-    else drawHatOn(hat.attached);
-    if (carrot && !carrot.attached) drawCarrot(carrot.x, carrot.y, carrot.held);
+    if (!hat.used) {
+      if (!hat.attached) drawHat(hat.x, hat.y);
+      else drawHatOn(hat.attached);
+    }
+    if (carrot && !carrot.attached) drawCarrot(carrot.x, carrot.y, carrot.held, carrot.emerge);
   }
 
   function drawMoon(cx, cy, r) {
@@ -699,8 +778,15 @@
   }
 
   function drawSprout() {
+    if (sprout.gone) return;
     const x = Math.round(sprout.x);
     const y = Math.round(groundAt(sprout.x));
+    ctx.save();
+    if (sprout.wobble > 0) {
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(sprout.wobble * 40) * 0.12 * sprout.wobble);
+      ctx.translate(-x, -y);
+    }
     ctx.fillStyle = COL.leaf;
     ctx.fillRect(x - 1, y - 12, 3, 12);
     ctx.fillRect(x - 7, y - 14, 6, 3);
@@ -708,16 +794,15 @@
     ctx.fillStyle = '#57b566';
     ctx.fillRect(x - 6, y - 13, 4, 2);
     ctx.fillRect(x + 3, y - 15, 4, 2);
-    if (!sprout.pulled) {
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fillRect(x - 3, y - 19, 1, 2);
-    }
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(x - 3, y - 19, 1, 2);
+    ctx.restore();
   }
 
   function drawBalls() {
     for (const b of balls) {
-      if (b.dead) continue;
-      drawSnowball(b.x, b.y, b.r);
+      if (b.dead || b.frozen) continue;
+      drawSnowball(b.x, b.y, b.r, b.rot || 0);
     }
     if (pointer.mode === 'form' && pointer.target) {
       const b = pointer.target;
@@ -729,20 +814,34 @@
     }
   }
 
-  function drawSnowball(x, y, r) {
+  function pixelDisc(cx, cy, rx, ry, color) {
+    ctx.fillStyle = color;
+    const y0 = Math.round(cy - ry);
+    const y1 = Math.round(cy + ry);
+    for (let y = y0; y <= y1; y++) {
+      const dy = (y - cy) / ry;
+      const half = rx * Math.sqrt(Math.max(0, 1 - dy * dy));
+      ctx.fillRect(Math.round(cx - half), y, Math.max(1, Math.round(half * 2)), 1);
+    }
+  }
+
+  function drawSnowball(x, y, r, rot) {
     const cx = Math.round(x);
     const cy = Math.round(y);
-    const rr = Math.round(r);
-    ctx.fillStyle = COL.snowShade;
-    ctx.beginPath();
-    ctx.arc(cx, cy + 1, rr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx - 0.5, cy - 1, rr * 0.92, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(207,227,244,0.8)';
-    ctx.fillRect(cx + rr * 0.2, cy + rr * 0.25, Math.max(1, rr * 0.35), Math.max(1, rr * 0.25));
+    const rr = Math.max(3, r);
+    // dark outline, solid shade underneath, solid white face: nothing transparent
+    pixelDisc(cx, cy, rr + 1.6, rr + 1.6, '#17151f');
+    pixelDisc(cx, cy, rr, rr, '#c7d8e8');
+    pixelDisc(cx, cy - 1.2, rr * 0.92, rr * 0.9, '#ffffff');
+    // rolling marks: little snow clumps that turn as the ball rolls
+    ctx.fillStyle = '#d5e4f2';
+    for (let i = 0; i < 2; i++) {
+      const a = rot + i * 3.1416;
+      const px = Math.round(cx + Math.cos(a) * rr * 0.5);
+      const py = Math.round(cy + Math.sin(a) * rr * 0.45);
+      const sz = Math.max(1, Math.round(rr * 0.12));
+      ctx.fillRect(px - sz, py - sz, sz * 2, sz);
+    }
   }
 
   function drawHat(x, y) {
@@ -765,10 +864,12 @@
     drawHat(topBall.x, topBall.y - topBall.r + 1);
   }
 
-  function drawCarrot(x, y, held) {
+  function drawCarrot(x, y, held, emerge) {
+    const e = emerge === undefined ? 1 : Math.max(0.15, emerge);
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (!held) ctx.rotate(0.2);
+    ctx.scale(0.35 + 0.65 * e, 0.35 + 0.65 * e);
     ctx.fillStyle = COL.outline;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -793,52 +894,69 @@
 
   function drawSnowmanOn(stack) {
     const bottom = stack[0];
-    const mid = stack[1];
-    const top = stack[2];
-    // body outline
-    for (const b of [bottom, mid, top]) {
-      ctx.fillStyle = COL.outline;
-      ctx.beginPath();
-      ctx.arc(Math.round(b.x), Math.round(b.y), Math.round(b.r) + 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const b of [bottom, mid, top]) {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(Math.round(b.x), Math.round(b.y), Math.round(b.r), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // buttons
-    ctx.fillStyle = COL.outline;
-    const bx = Math.round(mid.x);
-    for (let i = -1; i <= 1; i++) ctx.fillRect(bx - 1, Math.round(mid.y + i * 6), 2, 2);
-    // scarf
-    ctx.fillStyle = COL.scarf;
-    ctx.fillRect(Math.round(top.x - top.r * 0.9), Math.round(top.y + top.r * 0.75), Math.round(top.r * 1.8), 3);
-    ctx.fillRect(Math.round(top.x + top.r * 0.45), Math.round(top.y + top.r * 0.8), 4, 9);
-    // eyes
-    ctx.fillStyle = COL.outline;
-    ctx.fillRect(Math.round(top.x - 6), Math.round(top.y - 1), 3, 3);
-    ctx.fillRect(Math.round(top.x + 3), Math.round(top.y - 1), 3, 3);
-    // mouth dots
-    ctx.fillRect(Math.round(top.x - 5), Math.round(top.y + 6), 2, 2);
-    ctx.fillRect(Math.round(top.x - 1), Math.round(top.y + 7), 2, 2);
-    ctx.fillRect(Math.round(top.x + 3), Math.round(top.y + 6), 2, 2);
+    const unit = Math.max(1.25, (bottom.r * 2) / 30);
+    const cx = bottom.x;
+    const baseY = bottom.y + bottom.r;
+    const Hh = 48;
+    const X = (x) => cx + (x - 17) * unit;
+    const Y = (y) => baseY - (Hh - y) * unit;
+
+    const rect = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(Math.round(X(x)), Math.round(Y(y)), Math.ceil(w * unit), Math.ceil(h * unit));
+    };
+    const disc = (dx, dy, rx, ry, c) => {
+      ctx.fillStyle = c;
+      for (let row = -ry; row <= ry; row += 0.5) {
+        const half = rx * Math.sqrt(Math.max(0, 1 - (row * row) / (ry * ry)));
+        ctx.fillRect(Math.round(X(dx - half)), Math.round(Y(dy + row)), Math.ceil(half * 2 * unit), Math.ceil(0.5 * unit) + 1);
+      }
+    };
+
+    const balls = [
+      { x: 17, y: 40, rx: 15, ry: 7.6 },
+      { x: 17, y: 29, rx: 11.4, ry: 7 },
+      { x: 17, y: 17.4, rx: 8.5, ry: 6 },
+    ];
+    // thick dark outline, light shaded underside, solid white face
+    for (const b of balls) disc(b.x, b.y, b.rx + 1.1, b.ry + 1.1, '#17151f');
+    for (const b of balls) disc(b.x, b.y, b.rx, b.ry, '#ccdaea');
+    for (const b of balls) disc(b.x, b.y - 1.1, b.rx - 0.5, b.ry - 0.6, '#ffffff');
+
     // twig arms
-    ctx.strokeStyle = COL.outline;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(mid.x - mid.r * 0.7, mid.y - 2);
-    ctx.lineTo(mid.x - mid.r - 12, mid.y - 10);
-    ctx.moveTo(mid.x - mid.r - 10, mid.y - 9);
-    ctx.lineTo(mid.x - mid.r - 14, mid.y - 13);
-    ctx.moveTo(mid.x + mid.r * 0.7, mid.y - 2);
-    ctx.lineTo(mid.x + mid.r + 12, mid.y - 10);
-    ctx.moveTo(mid.x + mid.r + 10, mid.y - 9);
-    ctx.lineTo(mid.x + mid.r + 14, mid.y - 13);
-    ctx.stroke();
-    // carrot nose on the head
-    drawCarrot(top.x + top.r * 0.45, top.y + 3, false);
+    const arm = '#17151f';
+    rect(0.5, 24.4, 7, 1.4, arm);
+    rect(5.4, 21.2, 1.4, 3.6, arm);
+    rect(1.6, 22.4, 3.4, 1.3, arm);
+    rect(26.5, 24.4, 7, 1.4, arm);
+    rect(27.2, 21.2, 1.4, 3.6, arm);
+    rect(29, 22.4, 3.4, 1.3, arm);
+
+    // buttons
+    rect(16, 26.6, 2, 2, '#555b68');
+    rect(16, 31.4, 2, 2, '#555b68');
+    rect(16, 39.2, 2, 2, '#555b68');
+
+    // scarf
+    rect(8.6, 22, 16.8, 3.4, '#1e8a4b');
+    rect(8.6, 24.6, 16.8, 1.2, '#146536');
+    rect(9, 25.8, 3.4, 6.2, '#1e8a4b');
+    rect(9, 28.6, 3.4, 1.2, '#146536');
+
+    // face
+    rect(12.6, 13.6, 2.1, 2.4, '#17151f');
+    rect(19.3, 13.6, 2.1, 2.4, '#17151f');
+    rect(24, 16.2, 6.2, 1.9, '#f39a1f');
+    rect(29.4, 16.6, 1.8, 1.2, '#f39a1f');
+    rect(14.2, 19.2, 2.2, 1.5, '#e23b35');
+    rect(17.4, 19.8, 2.2, 1.4, '#e23b35');
+
+    // top hat: brim, crown, red band and the little green sprig
+    rect(7, 10.4, 20, 2.2, '#17151f');
+    rect(10.4, 0.6, 13.2, 10.2, '#17151f');
+    rect(10.4, 7.4, 13.2, 2.1, '#e23b35');
+    rect(7.3, 7.6, 2.8, 2.6, '#1e8a4b');
+    rect(7.6, 9.4, 2.2, 1, '#e23b35');
   }
 
   function drawSnowmen() {

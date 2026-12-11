@@ -20,7 +20,10 @@ No account, no server, no card: the players connect directly to the host's brows
 ## Rules
 
 - One player (or one player per team) is picked at random each round and draws the word.
-- Everyone else watches the drawing live, then guesses in the chat during the guess time.
+- While they draw, only the drawer sees the drawing. The others see the snow playground with the
+  timer and the drawer's name — unless the host switches on **Show the drawing live** in the room
+  settings, then everybody watches the strokes appear.
+- After the drawing time everyone sees the finished picture and guesses in the chat.
   Wrong guesses turn red, close guesses yellow, correct ones green. Case and small typos
   don't count against you.
 - Points by time left: 50 seconds left = 50 points, 10 left = 10 points. The person who
@@ -32,10 +35,14 @@ No account, no server, no card: the players connect directly to the host's brows
 ## The snow playground
 
 The waiting screen is a pixel-art winter night with a hut, moon, stars and falling snow.
-Drag on the snow to form snowballs (hold and move to make them bigger), drop them to stack.
-Three stacked balls + the top hat from the bottom left + the carrot you pull out of the
-green tuft make a snowman. Balls that fly into the edge burst back into snow, and the
-snowfall slowly fills the ground again.
+The snow on the ground is playable: moving the cursor through it pushes it aside into little
+piles, and snowfall slowly builds a fresh layer again.
+
+Drag on the snow to form a snowball (hold and move to make it bigger). Balls roll, leave a track
+and pick up snow from the ground as they roll, so they grow. Drop three of them on top of each
+other, put the top hat on top and pull the carrot out of the green tuft in the snow — the carrot
+comes out with a little pull animation and the tuft is gone. Three stacked balls + hat + carrot
+make the snowman. Balls that fly into the edge burst back into snow.
 
 ## Self-hosting
 
@@ -49,11 +56,14 @@ To run it locally: `python3 -m http.server 8000` in this folder, then open
 http://localhost:8000.
 
 Notes:
-- PeerJS uses a free public signalling server; the drawings and guesses themselves go
-  peer-to-peer. Some school or office networks block WebRTC — try a phone hotspot if a
-  guest cannot connect.
-- Keep the host tab open; if the host closes it, the room ends.
-- No data is stored anywhere; nothing leaves the players' browsers.
+- No account, no server to run: the page is static, so the site itself never sleeps or pauses.
+- Players do **not** have to be on the same network. PeerJS uses a free public signalling server
+  and its STUN/TURN servers, so a friend on another network can join with the code or the invite
+  link. Only very strict school/office firewalls that block WebRTC can stop it — a phone hotspot
+  helps there.
+- The room lives in the host's tab: keep it open. If the host closes it, the room ends (guests are
+  told).
+- No data is stored anywhere; the drawings and guesses travel directly between the players.
 
 ## Files
 
